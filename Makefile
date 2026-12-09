@@ -44,8 +44,8 @@ export OFILES   := $(CFILES:.c=.o) $(VPOFILES:.vpo=.vpo.o) $(FPOFILES:.fpo=.fpo.
 export BINFILES := $(VPOFILES) $(FPOFILES)
 export HFILES   := $(addsuffix .h,$(subst .,_,$(BINFILES)))
 export INCLUDE  := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
-                   $(foreach dir,$(LIBDIRS),-I$(dir)/include) -I$(CURDIR)/$(BUILD)
-export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
+                   $(foreach dir,$(LIBDIRS),-I$(dir)/include) -I$(PSL1GHT)/ppu/include -I$(CURDIR)/$(BUILD)
+export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib) -L$(PSL1GHT)/ppu/lib
 export LD       := $(CC)
 
 .PHONY: $(BUILD) clean pkg assets
