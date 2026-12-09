@@ -48,7 +48,7 @@ export INCLUDE  := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
 export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib) -L$(PSL1GHT)/ppu/lib
 export LD       := $(CC)
 
-.PHONY: $(BUILD) clean pkg assets
+.PHONY: $(BUILD) clean pkg pkg-lite assets
 
 $(BUILD):
 	@[ -d $@ ] || mkdir -p $@
@@ -71,6 +71,14 @@ pkg: $(BUILD)
 	@$(SELF_NPDRM) $(OUTPUT).elf $(BUILD)/pkg/USRDIR/EBOOT.BIN $(CONTENTID)
 	@$(SFO) --title "$(TITLE)" --appid "$(APPID)" -f $(SFOXML) $(BUILD)/pkg/PARAM.SFO
 	@$(PKG) --contentid $(CONTENTID) $(BUILD)/pkg/ $(OUTPUT).pkg
+
+# paquete de prueba sin los datos del juego (para aislar problemas de instalacion)
+pkg-lite: pkg
+	@echo Creating LITE PKG ...
+	@rm -rf $(BUILD)/lite && mkdir -p $(BUILD)/lite/USRDIR
+	@cp $(BUILD)/pkg/ICON0.PNG $(BUILD)/pkg/PARAM.SFO $(BUILD)/lite/
+	@cp $(BUILD)/pkg/USRDIR/EBOOT.BIN $(BUILD)/lite/USRDIR/
+	@$(PKG) --contentid $(CONTENTID) $(BUILD)/lite/ $(OUTPUT)_lite.pkg
 
 else
 
