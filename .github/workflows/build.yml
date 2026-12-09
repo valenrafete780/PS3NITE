@@ -33,6 +33,10 @@ jobs:
           sudo mkdir -p $PS3DEV && sudo chown -R $USER $PS3DEV
           git clone --depth 1 https://github.com/ps3dev/ps3toolchain.git /tmp/ps3toolchain
           cd /tmp/ps3toolchain
+          # PS3NITE solo usa el compilador PPU y PSL1GHT; las ps3libraries (tiff, libmikmod...) no hacen falta
+          # y sus descargas fallan a veces (SHA256 mismatch). Se deja el script vacio.
+          printf '#!/bin/sh\nexit 0\n' > scripts/009-ps3libraries.sh
+          chmod +x scripts/009-ps3libraries.sh
           export PATH=$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin
           ./toolchain.sh
 
