@@ -17,7 +17,6 @@ typedef struct {
 
 #define NSFX 2
 static Voice music_v, sfx_v[NSFX];
-static Voice *music_cur;
 static char root[256];
 static volatile int running = 0;
 static u32 port;
@@ -115,7 +114,7 @@ void audio_init(const char *r) {
 	memset(&params, 0, sizeof params);
 	params.numChannels = AUDIO_PORT_2CH;
 	params.numBlocks = AUDIO_BLOCK_8;
-	params.attr = 0;
+	params.attrib = 0;
 	params.level = 1.0f;
 	if (audioInit() != 0) return;
 	if (audioPortOpen(&params, &port) != 0) return;
