@@ -20,14 +20,15 @@ jobs:
             libtool-bin bzip2 libgmp3-dev pkg-config g++ libssl-dev clang ffmpeg python3-pip
           pip3 install pillow numpy
 
-      - name: Cache del toolchain
+      - name: Restaurar cache del toolchain
         id: tc
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: /usr/local/ps3dev
           key: ps3dev-toolchain-v2
 
       - name: Construir ps3dev (solo si no hay cache)
+        id: build
         if: steps.tc.outputs.cache-hit != 'true'
         run: |
           sudo mkdir -p $PS3DEV && sudo chown -R $USER $PS3DEV
@@ -39,6 +40,14 @@ jobs:
           chmod +x scripts/009-ps3libraries.sh
           export PATH=$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin
           ./toolchain.sh
+
+      # Guardar el toolchain enseguida, aunque falle algo despues (compilar el juego, etc.)
+      - name: Guardar cache del toolchain
+        if: always() && steps.build.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: /usr/local/ps3dev
+          key: ps3dev-toolchain-v2
 
       - name: Convertir assets y empaquetar
         run: |
