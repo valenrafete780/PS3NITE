@@ -1,0 +1,12 @@
+void main(
+	float2 uv  : TEXCOORD0,
+	float4 col : COLOR0,
+	float  fog : TEXCOORD1,
+	uniform sampler2D tex,
+	out float4 oColor : COLOR)
+{
+	float4 t = tex2D(tex, uv);
+	float4 c = t * col;
+	c.rgb = lerp(c.rgb, float3(0.77, 0.90, 0.97), fog);
+	oColor = c;
+}

@@ -1,0 +1,31 @@
+/* PS3NITE - vertex program. Las matrices llegan como 4 filas float4 (sin ambiguedad de orden). */
+void main(
+	float3 position : POSITION,
+	float3 normal   : NORMAL,
+	float2 uv       : TEXCOORD0,
+	uniform float4 mv0, uniform float4 mv1, uniform float4 mv2, uniform float4 mv3,
+	uniform float4 nm0, uniform float4 nm1, uniform float4 nm2,
+	uniform float4 tint, uniform float4 emis, uniform float4 cfg,
+	out float4 oPos : POSITION,
+	out float2 oUv  : TEXCOORD0,
+	out float4 oCol : COLOR0,
+	out float  oFog : TEXCOORD1)
+{
+	float4 p = float4(position, 1.0);
+	oPos = float4(dot(mv0, p), dot(mv1, p), dot(mv2, p), dot(mv3, p));
+	oUv = uv;
+
+	float3 n = normalize(float3(dot(nm0.xyz, normal), dot(nm1.xyz, normal), dot(nm2.xyz, normal)));
+	float3 L = normalize(float3(120.0, 200.0, 80.0));
+	float hemi = 0.5 + 0.5 * n.y;
+	float3 amb = lerp(float3(0.416, 0.478, 0.333), float3(1.0, 1.0, 1.0), hemi) * 0.85;
+	float dif = max(dot(n, L), 0.0) * 0.8;
+	float3 light = amb + float3(1.0, 0.953, 0.839) * dif;
+
+	/* cfg.x = luz, cfg.y = niebla, cfg.z = color plano */
+	float3 lf = lerp(float3(1.0, 1.0, 1.0), sqrt(light), cfg.x);
+	float3 texStyle = tint.rgb * lf + emis.rgb;
+	float3 flatStyle = sqrt(saturate(tint.rgb * lerp(float3(1.0, 1.0, 1.0), light, cfg.x) + emis.rgb));
+	oCol = float4(lerp(texStyle, flatStyle, cfg.z), tint.a);
+	oFog = cfg.y * saturate((oPos.w - 120.0) / 400.0);
+}

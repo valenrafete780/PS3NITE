@@ -1,0 +1,115 @@
+/* PS3NITE - punto de entrada PSL1GHT: video, mando, bucle principal. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <ppu-lv2.h>
+#include <sys/process.h>
+#include <sys/systime.h>
+#include <sysutil/sysutil.h>
+#include <io/pad.h>
+#include "gfx.h"
+#include "game.h"
+
+#define APPID "PS3NITE01"
+#define ROOT "/dev_hdd0/game/" APPID "/USRDIR/"
+
+SYS_PROCESS_PARAM(1001, 0x100000)
+
+static volatile int running = 1;
+static void sysutil_cb(u64 status, u64 param, void *usrdata) {
+	(void)param; (void)usrdata;
+	if (status == SYSUTIL_EXIT_GAME) running = 0;
+}
+
+static float axis(u8 v) { return (v - 128) / 128.0f; }
+
+static void read_pad(Input *in) {
+	static padInfo pi;
+	static padData pd;
+	memset(in, 0, sizeof *in);
+	ioPadGetInfo(&pi);
+	if (!pi.status[0]) return;
+	ioPadGetData(0, &pd);
+	if (!pd.len) return;
+	u32 h = 0;
+	if (pd.BTN_CROSS) h |= B_CROSS;
+	if (pd.BTN_CIRCLE) h |= B_CIRCLE;
+	if (pd.BTN_SQUARE) h |= B_SQUARE;
+	if (pd.BTN_TRIANGLE) h |= B_TRIANGLE;
+	if (pd.BTN_L1) h |= B_L1;
+	if (pd.BTN_R1) h |= B_R1;
+	if (pd.BTN_L2) h |= B_L2;
+	if (pd.BTN_R2) h |= B_R2;
+	if (pd.BTN_L3) h |= B_L3;
+	if (pd.BTN_R3) h |= B_R3;
+	if (pd.BTN_UP) h |= B_UP;
+	if (pd.BTN_DOWN) h |= B_DOWN;
+	if (pd.BTN_LEFT) h |= B_LEFT;
+	if (pd.BTN_RIGHT) h |= B_RIGHT;
+	if (pd.BTN_START) h |= B_START;
+	if (pd.BTN_SELECT) h |= B_SELECT;
+	in->held = h;
+	in->lx = axis(pd.ANA_L_H);
+	in->ly = -axis(pd.ANA_L_V);
+	in->rx = axis(pd.ANA_R_H);
+	in->ry = -axis(pd.ANA_R_V);
+}
+
+/* barra de carga muy simple (antes de que exista la fuente) */
+static void draw_loading(int pct) {
+	u32 hd;
+	gfx_begin_frame(.18f, .84f, 1.0f);
+	gfx_set_2d();
+	Vtx *v = (Vtx *)gfx_dyn_alloc(12, &hd);
+	if (v) {
+		float rect[2][4] = {{340, 340, 600, 16}, {340, 340, 6 * pct, 16}};
+		float col[2][4] = {{0, .3f, .5f, 1}, {1, 1, 1, 1}};
+		for (int r = 0; r < 2; r++) {
+			float x = rect[r][0], y = rect[r][1], w = rect[r][2], h = rect[r][3];
+			float qx[4] = {x, x + w, x, x + w}, qy[4] = {y, y, y + h, y + h};
+			int o[6] = {0, 2, 1, 1, 2, 3};
+			for (int i = 0; i < 6; i++) {
+				memset(&v[r * 6 + i], 0, sizeof(Vtx));
+				v[r * 6 + i].p[0] = qx[o[i]]; v[r * 6 + i].p[1] = qy[o[i]]; v[r * 6 + i].n[2] = 1;
+			}
+		}
+		for (int r = 0; r < 2; r++) {
+			GfxMat m;
+			memset(&m, 0, sizeof m);
+			m.tint[0] = col[r][0]; m.tint[1] = col[r][1]; m.tint[2] = col[r][2]; m.tint[3] = 1;
+			gfx_set_mat(&m);
+			gfx_set_model(NULL);
+			gfx_draw_verts(hd, r * 6, 6);
+		}
+	}
+	gfx_end_frame();
+}
+
+int main(int argc, char *argv[]) {
+	(void)argc; (void)argv;
+	sysUtilRegisterCallback(0, sysutil_cb, NULL);
+	ioPadInit(7);
+	if (gfx_init() != 0) return 1;
+
+	int pct = 0;
+	while (running && pct < 100) {
+		sysUtilCheckCallback();
+		pct = game_load_step(ROOT);
+		draw_loading(pct);
+	}
+
+	Input in;
+	u64 last = sysGetSystemTime();
+	while (running && !game_wants_quit()) {
+		sysUtilCheckCallback();
+		u64 now = sysGetSystemTime(); /* microsegundos */
+		float dt = (now - last) / 1000000.0f;
+		last = now;
+		read_pad(&in);
+		game_frame(&in, dt, now / 1000.0);
+	}
+	gfx_shutdown();
+	ioPadEnd();
+	return 0;
+}
