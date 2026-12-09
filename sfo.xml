@@ -1,13 +1,15 @@
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<paramsfo add_hidden_items_for_ps3="true">
-  <param key="ATTRIBUTE">0</param>
-  <param key="BOOTABLE">1</param>
-  <param key="CATEGORY" fmt="utf8" max_len="4">HG</param>
-  <param key="PARENTAL_LEVEL">1</param>
-  <param key="PS3_SYSTEM_VER" fmt="utf8" max_len="8">00.0000</param>
-  <param key="RESOLUTION">63</param>
-  <param key="SOUND_FORMAT">1</param>
-  <param key="TITLE" fmt="utf8" max_len="128">PS3NITE</param>
-  <param key="TITLE_ID" fmt="utf8" max_len="16">PS3NITE01</param>
-  <param key="VERSION" fmt="utf8" max_len="8">01.00</param>
-</paramsfo>
+<?xml version="1.0" ?>
+<sfo>
+<value name="APP_VER" type="string">01.00</value>
+<value name="ATTRIBUTE" type="integer">0</value>
+<value name="BOOTABLE" type="integer">1</value>
+<value name="CATEGORY" type="string">HG</value>
+<value name="LICENSE" type="string">Homebrew created with PSL1GHT. Not associated with Sony Computer Entertainment Inc.</value>
+<value name="PARENTAL_LEVEL" type="integer">1</value>
+<value name="PS3_SYSTEM_VER" type="string">00.0000</value>
+<value name="RESOLUTION" type="integer">63</value>
+<value name="SOUND_FORMAT" type="integer">1</value>
+<value name="TITLE" type="string">PS3NITE</value>
+<value name="TITLE_ID" type="string">PS3NITE01</value>
+<value name="VERSION" type="string">01.00</value>
+</sfo>
