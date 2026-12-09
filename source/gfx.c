@@ -46,7 +46,14 @@ static int cur_mat_valid = 0;
 static int tex_dirty = 0;
 
 static void wait_flip(void) {
-	while (gcmGetFlipStatus() != 0) usleep(200);
+	int n = 0;
+	while (gcmGetFlipStatus() != 0) {
+		usleep(200);
+		if (++n > 15000) { /* ~3 s: la GPU no termina el flip */
+			dbg("gfx: TIMEOUT esperando el flip");
+			break;
+		}
+	}
 	gcmResetFlipStatus();
 }
 
@@ -226,7 +233,9 @@ GfxMesh *gfx_mesh_create(const Vtx *v, int nv, const u16 *idx, int ni) {
 }
 
 /* ------------------------------------------------------------ por frame */
+static int dbg_frames;
 void gfx_begin_frame(float r, float g, float b) {
+	if (dbg_frames < 3) dbg("gfx: begin_frame %d", dbg_frames);
 	set_surface(cur_fb);
 
 	f32 scale[4], offset[4];
@@ -265,6 +274,7 @@ void gfx_begin_frame(float r, float g, float b) {
 }
 
 void gfx_end_frame(void) {
+	if (dbg_frames < 3) dbg("gfx: end_frame %d (antes del flip)", dbg_frames);
 	if (!first_fb) wait_flip();
 	else gcmResetFlipStatus();
 	if (gcmSetFlip(ctx, cur_fb) == 0) {
@@ -275,6 +285,8 @@ void gfx_end_frame(void) {
 	cur_fb ^= 1;
 	dyn_half ^= 1;
 	dyn_cur = 0;
+	if (dbg_frames < 3) dbg("gfx: end_frame %d ok", dbg_frames);
+	dbg_frames++;
 }
 
 void gfx_set_camera(const Mat4 *view, const Mat4 *proj) {

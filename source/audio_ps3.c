@@ -75,8 +75,7 @@ static void render_block(float *out) {
 	}
 }
 
-static void mixer(void *arg) {
-	(void)arg;
+static void mixer(void) {
 	float *base = (float *)(uintptr_t)cfg.audioDataStart;
 	u64 nb = cfg.numBlocks;
 	volatile u64 *rd = (volatile u64 *)(uintptr_t)cfg.readIndex;
@@ -89,41 +88,68 @@ static void mixer(void *arg) {
 		}
 		usleep(2000);
 	}
-	sysThreadExit(0);
 }
 
-void audio_init(const char *r) {
-	snprintf(root, sizeof root, "%s", r);
+/* Todo el arranque del audio ocurre en este hilo: si alguna llamada se bloquea, el juego sigue sin sonido. */
+static void audio_thread(void *arg) {
+	(void)arg;
+	dbg("audio: hilo iniciado");
 	/* disparo: ruido con caida exponencial (mono, 48 kHz) */
 	{
 		int n = (int)(48000 * 0.3f);
 		int16_t *b = (int16_t *)malloc(n * 4);
-		for (int i = 0; i < n; i++) {
-			float s = ((rand() / (float)RAND_MAX) * 2 - 1) * expf(-(float)i / n * 9.0f);
-			b[i * 2] = b[i * 2 + 1] = (int16_t)(s * 30000);
+		if (b) {
+			for (int i = 0; i < n; i++) {
+				float s = ((rand() / (float)RAND_MAX) * 2 - 1) * expf(-(float)i / n * 9.0f);
+				b[i * 2] = b[i * 2 + 1] = (int16_t)(s * 30000);
+			}
+			sfx_v[SND_SHOT].frames = n;
+			sfx_v[SND_SHOT].ch = 2;
+			sfx_v[SND_SHOT].rate = 48000;
+			sfx_v[SND_SHOT].pcm = b; /* pcm al final: audio_sfx() lo usa como "listo" */
 		}
-		sfx_v[SND_SHOT].pcm = b;
-		sfx_v[SND_SHOT].frames = n;
-		sfx_v[SND_SHOT].ch = 2;
-		sfx_v[SND_SHOT].rate = 48000;
 	}
-	sfx_v[SND_PIRATE].pcm = load_pcm("pirate.pcm", &sfx_v[SND_PIRATE].frames);
-	sfx_v[SND_PIRATE].ch = 2;
-	sfx_v[SND_PIRATE].rate = 24000;
-
+	dbg("audio: sonido de disparo generado");
+	{
+		int fr = 0;
+		int16_t *b = load_pcm("pirate.pcm", &fr);
+		dbg("audio: pirate.pcm cargado=%p frames=%d", (void *)b, fr);
+		if (b) {
+			sfx_v[SND_PIRATE].frames = fr;
+			sfx_v[SND_PIRATE].ch = 2;
+			sfx_v[SND_PIRATE].rate = 24000;
+			sfx_v[SND_PIRATE].pcm = b;
+		}
+	}
 	audioPortParam params;
 	memset(&params, 0, sizeof params);
 	params.numChannels = AUDIO_PORT_2CH;
 	params.numBlocks = AUDIO_BLOCK_8;
 	params.attrib = 0;
 	params.level = 1.0f;
-	if (audioInit() != 0) { dbg("audio: audioInit fallo"); return; }
-	if (audioPortOpen(&params, &port) != 0) { dbg("audio: audioPortOpen fallo"); return; }
-	dbg("audio: puerto abierto");
-	audioGetPortConfig(port, &cfg);
-	audioPortStart(port);
+	dbg("audio: audioInit...");
+	int r = audioInit();
+	dbg("audio: audioInit = %d", r);
+	if (r != 0) sysThreadExit(0);
+	dbg("audio: audioPortOpen...");
+	r = audioPortOpen(&params, &port);
+	dbg("audio: audioPortOpen = %d (puerto %u)", r, (unsigned)port);
+	if (r != 0) sysThreadExit(0);
+	r = audioGetPortConfig(port, &cfg);
+	dbg("audio: audioGetPortConfig = %d bloques=%u datos=0x%x", r, (unsigned)cfg.numBlocks, (unsigned)cfg.audioDataStart);
+	if (r != 0 || cfg.numBlocks == 0 || cfg.audioDataStart == 0) sysThreadExit(0);
+	r = audioPortStart(port);
+	dbg("audio: audioPortStart = %d", r);
 	running = 1;
-	sysThreadCreate(&tid, mixer, NULL, 1500, 0x10000, THREAD_JOINABLE, "ps3nite_audio");
+	mixer();
+	sysThreadExit(0);
+}
+
+void audio_init(const char *r) {
+	snprintf(root, sizeof root, "%s", r);
+	static char name[] = "ps3nite_audio";
+	int e = sysThreadCreate(&tid, audio_thread, NULL, 1500, 0x20000, THREAD_JOINABLE, name);
+	dbg("audio: sysThreadCreate = %d", e);
 }
 
 void audio_sfx(int id, float vol) {
