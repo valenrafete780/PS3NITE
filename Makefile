@@ -77,7 +77,8 @@ else
 DEPENDS := $(OFILES:.o=.d)
 
 $(OUTPUT).elf: $(OFILES)
-$(OFILES): $(HFILES)
+# las cabeceras vertex_vpo.h / fragment_fpo.h las genera la regla de los .vpo.o/.fpo.o: compilar eso primero
+$(filter-out %.vpo.o %.fpo.o,$(OFILES)): $(addsuffix .o,$(BINFILES))
 
 -include $(DEPENDS)
 
