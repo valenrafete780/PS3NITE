@@ -1,19 +1,48 @@
-# Plantilla de CI. AJUSTA la imagen a la que uses para PSL1GHT (debe traer ppu-gcc, cgcomp y las herramientas pkg/sfo).
+# Compila PS3NITE.pkg en GitHub Actions construyendo el toolchain oficial ps3dev/ps3dev.
+# La primera ejecucion tarda mucho (toolchain completo, ~40-90 min); las siguientes usan cache.
 name: build-ps3
 on: [push, workflow_dispatch]
+env:
+  PS3DEV: /usr/local/ps3dev
+  PSL1GHT: /usr/local/ps3dev
 jobs:
   build:
-    runs-on: ubuntu-latest
-    container: ghcr.io/ps3dev/ps3dev:latest   # <-- cambia si tu imagen se llama distinto
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - name: Dependencias de conversion
+
+      - name: Dependencias
         run: |
-          apt-get update && apt-get install -y python3 python3-pip ffmpeg
-          pip3 install pillow numpy --break-system-packages || pip3 install pillow numpy
-      - name: Convertir assets
-        run: make assets
-      - name: Compilar y empaquetar
-        run: make pkg
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake bison flex gcc libelf-dev make texinfo \
+            libncurses5-dev patch python3 python3-dev subversion wget zlib1g-dev libtool \
+            libtool-bin bzip2 libgmp3-dev pkg-config g++ libssl-dev clang ffmpeg python3-pip
+          pip3 install pillow numpy
+
+      - name: Cache del toolchain
+        id: tc
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/ps3dev
+          key: ps3dev-toolchain-v1
+
+      - name: Construir ps3dev (solo si no hay cache)
+        if: steps.tc.outputs.cache-hit != 'true'
+        run: |
+          sudo mkdir -p $PS3DEV && sudo chown -R $USER $PS3DEV
+          git clone --depth 1 https://github.com/ps3dev/ps3dev.git /tmp/ps3dev
+          cd /tmp/ps3dev
+          export PATH=$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin
+          ./toolchain.sh
+
+      - name: Convertir assets y empaquetar
+        run: |
+          export PATH=$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin
+          make assets
+          make pkg
+
       - uses: actions/upload-artifact@v4
-        with: { name: PS3NITE.pkg, path: PS3NITE.pkg }
+        with:
+          name: PS3NITE-pkg
+          path: PS3NITE.pkg
