@@ -1,0 +1,8 @@
+build/
+*.elf
+*.self
+*.pkg
+*.map
+pkg/USRDIR/
+test/sim
+test/menu
