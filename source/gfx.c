@@ -10,6 +10,7 @@
 #include <sysutil/video.h>
 #include <rsx/rsx.h>
 
+#include "dbg.h"
 #include "vertex_vpo.h"
 #include "fragment_fpo.h"
 
@@ -79,10 +80,13 @@ int gfx_width(void) { return (int)sw; }
 int gfx_height(void) { return (int)sh; }
 
 int gfx_init(void) {
+	dbg("gfx: memalign host");
 	void *host = memalign(1024 * 1024, HOST_SIZE);
 	if (!host) return -1;
+	dbg("gfx: rsxInit");
 	rsxInit(&ctx, CB_SIZE, HOST_SIZE, host);
 	if (!ctx) return -2;
+	dbg("gfx: rsxInit ok");
 
 	videoState state;
 	videoGetState(0, 0, &state);
@@ -91,6 +95,7 @@ int gfx_init(void) {
 		rid = VIDEO_RESOLUTION_720; /* 720p: mejor rendimiento que 1080p */
 	videoResolution res;
 	videoGetResolution(rid, &res);
+	dbg("gfx: resolucion id=%u %ux%u", (unsigned)rid, (unsigned)res.width, (unsigned)res.height);
 
 	videoConfiguration vconfig;
 	memset(&vconfig, 0, sizeof vconfig);
@@ -98,8 +103,9 @@ int gfx_init(void) {
 	vconfig.format = VIDEO_BUFFER_FORMAT_XRGB;
 	vconfig.pitch = res.width * 4;
 	vconfig.aspect = VIDEO_ASPECT_AUTO;
-	videoConfigure(0, &vconfig, NULL, 0);
+	int vc = videoConfigure(0, &vconfig, NULL, 0);
 	videoGetState(0, 0, &state);
+	dbg("gfx: videoConfigure=%d", vc);
 
 	gcmSetFlipMode(GCM_FLIP_VSYNC);
 	sw = res.width;
@@ -113,6 +119,7 @@ int gfx_init(void) {
 	}
 	depth_buf = rsxMemalign(64, sh * depth_pitch);
 	rsxAddressToOffset(depth_buf, &depth_offset);
+	dbg("gfx: buffers color=%p/%p depth=%p", color_buf[0], color_buf[1], depth_buf);
 
 	/* programas */
 	vpo = (rsxVertexProgram *)vertex_vpo;
@@ -121,6 +128,7 @@ int gfx_init(void) {
 	void *fpu;
 	rsxVertexProgramGetUCode(vpo, &vp_ucode, &vps);
 	rsxFragmentProgramGetUCode(fpo, &fpu, &fps);
+	dbg("gfx: vp ucode=%p size=%u, fp ucode=%p size=%u", vp_ucode, (unsigned)vps, fpu, (unsigned)fps);
 	fp_buf = rsxMemalign(128, fps);
 	memcpy(fp_buf, fpu, fps);
 	rsxAddressToOffset(fp_buf, &fp_off);
@@ -131,10 +139,17 @@ int gfx_init(void) {
 	c_tint = rsxVertexProgramGetConst(vpo, "tint");
 	c_emis = rsxVertexProgramGetConst(vpo, "emis");
 	c_cfg = rsxVertexProgramGetConst(vpo, "cfg");
-	tex_unit = rsxFragmentProgramGetAttrib(fpo, "tex")->index;
+	{
+		rsxProgramAttrib *ta = rsxFragmentProgramGetAttrib(fpo, "tex");
+		dbg("gfx: consts mv0=%p mv3=%p nm0=%p tint=%p emis=%p cfg=%p texattr=%p", (void *)c_mv[0], (void *)c_mv[3], (void *)c_nm[0], (void *)c_tint, (void *)c_emis, (void *)c_cfg, (void *)ta);
+		if (!ta || !c_mv[0] || !c_tint || !c_emis || !c_cfg) { dbg("gfx: FALTAN constantes del shader"); return -3; }
+		tex_unit = ta->index;
+	}
 
 	/* memoria de vertices dinamicos */
 	dyn_mem = (u8 *)rsxMemalign(128, DYN_SIZE * 2);
+	dbg("gfx: dyn_mem=%p", (void *)dyn_mem);
+	if (!dyn_mem) return -4;
 	rsxAddressToOffset(dyn_mem, &dyn_base_off);
 
 	/* textura blanca 1x1 */
@@ -146,6 +161,7 @@ int gfx_init(void) {
 	gcmSetFlip(ctx, 1);
 	rsxFlushBuffer(ctx);
 	gcmSetWaitFlip(ctx);
+	dbg("gfx: init completo");
 	return 0;
 }
 

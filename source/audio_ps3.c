@@ -1,5 +1,6 @@
 /* Mezclador de audio para PS3 (libaudio). Hilo propio, 48 kHz, 2 canales, float. */
 #include "audio.h"
+#include "dbg.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -116,8 +117,9 @@ void audio_init(const char *r) {
 	params.numBlocks = AUDIO_BLOCK_8;
 	params.attrib = 0;
 	params.level = 1.0f;
-	if (audioInit() != 0) return;
-	if (audioPortOpen(&params, &port) != 0) return;
+	if (audioInit() != 0) { dbg("audio: audioInit fallo"); return; }
+	if (audioPortOpen(&params, &port) != 0) { dbg("audio: audioPortOpen fallo"); return; }
+	dbg("audio: puerto abierto");
 	audioGetPortConfig(port, &cfg);
 	audioPortStart(port);
 	running = 1;

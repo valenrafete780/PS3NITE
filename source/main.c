@@ -10,6 +10,7 @@
 #include <io/pad.h>
 #include "gfx.h"
 #include "game.h"
+#include "dbg.h"
 
 #define APPID "PS3NITE01"
 #define ROOT "/dev_hdd0/game/" APPID "/USRDIR/"
@@ -94,19 +95,27 @@ static void draw_loading(int pct) {
 
 int main(int argc, char *argv[]) {
 	(void)argc; (void)argv;
+	dbg("main: inicio");
 	sysUtilRegisterCallback(0, sysutil_cb, NULL);
 	ioPadInit(7);
-	if (gfx_init() != 0) return 1;
+	dbg("main: ioPadInit ok");
+	int gr = gfx_init();
+	dbg("main: gfx_init = %d", gr);
+	if (gr != 0) return 1;
 
 	int pct = 0;
 	while (running && pct < 100) {
 		sysUtilCheckCallback();
 		pct = game_load_step(ROOT);
+		dbg("main: carga %d%%", pct);
 		draw_loading(pct);
+		dbg("main: draw_loading ok");
 	}
 
+	dbg("main: carga terminada, entrando al bucle");
 	Input in;
 	u64 last = now_us();
+	unsigned long nf = 0;
 	while (running && !game_wants_quit()) {
 		sysUtilCheckCallback();
 		u64 now = now_us();
@@ -114,6 +123,7 @@ int main(int argc, char *argv[]) {
 		last = now;
 		read_pad(&in);
 		game_frame(&in, dt, now / 1000.0);
+		if (++nf <= 5 || nf % 600 == 0) dbg("main: frame %lu dt=%.4f held=%u", nf, dt, (unsigned)in.held);
 	}
 	gfx_shutdown();
 	ioPadEnd();

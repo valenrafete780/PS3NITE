@@ -2,6 +2,7 @@
  * Logica del juego portada 1:1 desde el JS; render con gfx.h; entrada por mando. */
 #include "game.h"
 #include "audio.h"
+#include "dbg.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,7 +35,7 @@ static u8 *read_file(const char *name, long *size) {
 	char p[300];
 	snprintf(p, sizeof p, "%s%s", ROOT, name);
 	FILE *f = fopen(p, "rb");
-	if (!f) return NULL;
+	if (!f) { dbg("FALTA archivo: %s", p); return NULL; }
 	fseek(f, 0, SEEK_END);
 	long n = ftell(f);
 	fseek(f, 0, SEEK_SET);
@@ -370,6 +371,7 @@ static void music_sync(void);
 
 int game_load_step(const char *root) {
 	if (ld_step == 0) snprintf(ROOT, sizeof ROOT, "%s", root);
+	dbg("load step %d", ld_step);
 	switch (ld_step++) {
 	case 0: t_font = load_tex("font.tex"); t_logo = load_tex("logo.tex"); make_flash_tex(); break;
 	case 1: load_save(); audio_init(ROOT); break;
