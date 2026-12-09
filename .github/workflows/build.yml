@@ -1,0 +1,19 @@
+# Plantilla de CI. AJUSTA la imagen a la que uses para PSL1GHT (debe traer ppu-gcc, cgcomp y las herramientas pkg/sfo).
+name: build-ps3
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/ps3dev/ps3dev:latest   # <-- cambia si tu imagen se llama distinto
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias de conversion
+        run: |
+          apt-get update && apt-get install -y python3 python3-pip ffmpeg
+          pip3 install pillow numpy --break-system-packages || pip3 install pillow numpy
+      - name: Convertir assets
+        run: make assets
+      - name: Compilar y empaquetar
+        run: make pkg
+      - uses: actions/upload-artifact@v4
+        with: { name: PS3NITE.pkg, path: PS3NITE.pkg }
