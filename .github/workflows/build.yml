@@ -27,11 +27,18 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: /usr/local/ps3dev
-          key: ps3dev-toolchain-v3
+          key: ps3dev-toolchain-v4-${{ github.run_id }}
+          restore-keys: |
+            ps3dev-toolchain-v4-
+
+      - name: Estado de la cache
+        run: |
+          echo "clave encontrada: '${{ steps.tc.outputs.cache-matched-key }}'"
+          du -sh /usr/local/ps3dev 2>/dev/null || true
 
       - name: Construir ps3dev (solo si no hay cache)
         id: build
-        if: steps.tc.outputs.cache-hit != 'true'
+        if: steps.tc.outputs.cache-matched-key == ''
         run: |
           sudo mkdir -p $PS3DEV && sudo chown -R $USER $PS3DEV
           git clone --depth 1 https://github.com/ps3dev/ps3toolchain.git /tmp/ps3toolchain
@@ -44,12 +51,13 @@ jobs:
           ./toolchain.sh
 
       # Guardar el toolchain enseguida, aunque falle algo despues (compilar el juego, etc.)
+      # Clave UNICA por ejecucion: evita el error "Unable to reserve cache" por reservas atascadas.
       - name: Guardar cache del toolchain
         if: always() && steps.build.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: /usr/local/ps3dev
-          key: ps3dev-toolchain-v3
+          key: ps3dev-toolchain-v4-${{ github.run_id }}
 
       - name: Convertir assets y empaquetar
         shell: bash
@@ -81,3 +89,9 @@ jobs:
           path: |
             PS3NITE.pkg
             PS3NITE_lite.pkg
+
+      # Carpeta lista para copiar por FTP a /dev_hdd0/game/PS3NITE01/ (alternativa al .pkg)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PS3NITE-carpeta
+          path: build/pkg
