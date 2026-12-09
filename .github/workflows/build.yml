@@ -52,10 +52,27 @@ jobs:
           key: ps3dev-toolchain-v2
 
       - name: Convertir assets y empaquetar
+        shell: bash
         run: |
           export PATH=$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin
           make assets
-          make pkg
+          make -k pkg   # -k: seguir compilando para ver TODOS los errores de una vez
+
+      - name: Diagnostico - firmas reales de la API (solo si falla)
+        if: failure()
+        shell: bash
+        run: |
+          cd $PSL1GHT/ppu/include
+          echo "=== audio/audio.h"; cat audio/audio.h | grep -vE '^\s*(//|\*|/\*)' | head -150
+          for f in sys/thread.h sys/systime.h io/pad.h sysutil/video.h sysutil/sysutil.h; do
+            echo "=== $f"; grep -nE 'sysThreadCreate|sysThreadExit|THREAD_JOINABLE|sys_ppu_thread_t|sysGetSystemTime|ioPad(Init|End|GetInfo|GetData)|BTN_|ANA_|videoGet|videoConfigure|VIDEO_(RES|ASPECT|BUFFER|PRIMARY)|sysUtil(Register|Check)|SYSUTIL_EXIT' $f | head -60
+          done
+          echo "=== rsx"
+          grep -rnhE 'rsx(Init|Memalign|AddressToOffset|SetSurface|SetViewport|SetViewportClip|SetScissor|SetClear|ClearSurface|SetColorMask|SetColorMaskMrt|SetDepth|SetShadeModel|SetFrontFace|SetCullFaceEnable|SetBlend|SetAlpha|LoadVertexProgram|LoadFragmentProgramLocation|SetVertexProgramParameter|VertexProgramGet|FragmentProgramGet|BindVertexArrayAttrib|DrawVertexArray|DrawIndexArray|LoadTexture|Texture(Control|Filter|WrapMode)|InvalidateTextureCache|Finish|FlushBuffer)\w*\s*\(' rsx/*.h | head -120
+          grep -rnhE 'gcm(SetFlip|SetFlipMode|GetFlipStatus|ResetFlipStatus|SetWaitFlip|SetDisplayBuffer)\w*\s*\(' rsx/*.h | head
+          grep -rnE 'GCM_(TEXTURE_(FORMAT_A8R8G8B8|FORMAT_LIN|DIMS_2D|MAX_ANISO_1|CONVOLUTION_QUAD|ZFUNC_LESS|CLAMP_TO_EDGE|REMAP_)|VERTEX_ATTRIB_(POS|NORMAL|TEX0)|VERTEX_DATA_TYPE_F32|INDEX_TYPE_16B|TYPE_TRIANGLES|SURFACE_ZETA_Z24S8|INVALIDATE_TEXTURE)' rsx/*.h | head -40
+          grep -n 'typedef struct' -A22 rsx/gcm_sys.h | grep -nE 'gcmSurface|gcmTexture' | head
+          echo "=== fin diagnostico"
 
       - uses: actions/upload-artifact@v4
         with:
