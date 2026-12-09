@@ -27,7 +27,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: /usr/local/ps3dev
-          key: ps3dev-toolchain-v2
+          key: ps3dev-toolchain-v3
 
       - name: Construir ps3dev (solo si no hay cache)
         id: build
@@ -49,14 +49,14 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: /usr/local/ps3dev
-          key: ps3dev-toolchain-v2
+          key: ps3dev-toolchain-v3
 
       - name: Convertir assets y empaquetar
         shell: bash
         run: |
           export PATH=$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin
           make assets
-          make -k pkg   # -k: seguir compilando para ver TODOS los errores de una vez
+          make -k pkg-lite   # -k: seguir compilando para ver TODOS los errores de una vez
 
       - name: Diagnostico - firmas reales de la API (solo si falla)
         if: failure()
@@ -78,4 +78,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: PS3NITE-pkg
-          path: PS3NITE.pkg
+          path: |
+            PS3NITE.pkg
+            PS3NITE_lite.pkg
