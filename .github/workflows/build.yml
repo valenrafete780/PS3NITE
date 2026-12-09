@@ -60,11 +60,12 @@ jobs:
 
       - name: Diagnostico - firmas reales de la API (solo si falla)
         if: failure()
-        shell: bash
+        shell: bash {0}
         run: |
           cd $PSL1GHT/ppu/include
-          echo "=== audio/audio.h"; cat audio/audio.h | grep -vE '^\s*(//|\*|/\*)' | head -150
-          for f in sys/thread.h sys/systime.h io/pad.h sysutil/video.h sysutil/sysutil.h; do
+          echo "=== systime.h"; grep -vE '^\s*(//|\*|/\*)' sys/systime.h | head -60
+          echo "=== gettimeofday / clock_gettime"; grep -rnE 'gettimeofday|clock_gettime' . /usr/local/ps3dev/ppu/powerpc64-ps3-elf/include/sys/time.h 2>/dev/null | head
+          for f in sys/thread.h io/pad.h sysutil/video.h sysutil/sysutil.h; do
             echo "=== $f"; grep -nE 'sysThreadCreate|sysThreadExit|THREAD_JOINABLE|sys_ppu_thread_t|sysGetSystemTime|ioPad(Init|End|GetInfo|GetData)|BTN_|ANA_|videoGet|videoConfigure|VIDEO_(RES|ASPECT|BUFFER|PRIMARY)|sysUtil(Register|Check)|SYSUTIL_EXIT' $f | head -60
           done
           echo "=== rsx"
