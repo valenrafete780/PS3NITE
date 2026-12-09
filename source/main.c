@@ -5,7 +5,7 @@
 #include <unistd.h>
 #include <ppu-lv2.h>
 #include <sys/process.h>
-#include <sys/systime.h>
+#include <sys/time.h>
 #include <sysutil/sysutil.h>
 #include <io/pad.h>
 #include "gfx.h"
@@ -20,6 +20,12 @@ static volatile int running = 1;
 static void sysutil_cb(u64 status, u64 param, void *usrdata) {
 	(void)param; (void)usrdata;
 	if (status == SYSUTIL_EXIT_GAME) running = 0;
+}
+
+static u64 now_us(void) {
+	struct timeval tv;
+	gettimeofday(&tv, NULL);
+	return (u64)tv.tv_sec * 1000000ULL + (u64)tv.tv_usec;
 }
 
 static float axis(u8 v) { return (v - 128) / 128.0f; }
@@ -100,10 +106,10 @@ int main(int argc, char *argv[]) {
 	}
 
 	Input in;
-	u64 last = sysGetSystemTime();
+	u64 last = now_us();
 	while (running && !game_wants_quit()) {
 		sysUtilCheckCallback();
-		u64 now = sysGetSystemTime(); /* microsegundos */
+		u64 now = now_us();
 		float dt = (now - last) / 1000000.0f;
 		last = now;
 		read_pad(&in);
