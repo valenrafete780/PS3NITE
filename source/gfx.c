@@ -18,6 +18,10 @@
 #define HOST_SIZE (32 * 1024 * 1024)
 #define DYN_SIZE (10 * 1024 * 1024) /* por mitad (doble buffer) */
 
+/* ultimo parametro de rsxTextureFilter: filtro de convolucion (1 = quincunx, como en el SDK oficial).
+ * OJO: GCM_TEXTURE_CONVOLUTION_MAG NO es un valor valido aqui y atasca la GPU. */
+#define TEX_CONV_QUINCUNX 1
+
 typedef struct { gcmTexture t; void *mem; u32 pitch; } TexImpl;
 typedef struct { void *vb; u32 vb_off; void *ib; u32 ib_off; } MeshImpl;
 
@@ -334,7 +338,7 @@ void gfx_set_mat(const GfxMat *m) {
 	}
 	rsxLoadTexture(ctx, tex_unit, &ti->t);
 	rsxTextureControl(ctx, tex_unit, GCM_TRUE, 0 << 8, 12 << 8, GCM_TEXTURE_MAX_ANISO_1);
-	rsxTextureFilter(ctx, tex_unit, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_MAG);
+	rsxTextureFilter(ctx, tex_unit, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, TEX_CONV_QUINCUNX);
 	rsxTextureWrapMode(ctx, tex_unit, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE,
 	                   GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
 
@@ -453,7 +457,7 @@ static void st_mat(int level) {
 	if (level >= 3) rsxLoadTexture(ctx, tex_unit, &ti->t);
 	if (level >= 4) rsxTextureControl(ctx, tex_unit, GCM_TRUE, 0 << 8, 12 << 8, GCM_TEXTURE_MAX_ANISO_1);
 	if (level >= 5)
-		rsxTextureFilter(ctx, tex_unit, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_MAG);
+		rsxTextureFilter(ctx, tex_unit, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, TEX_CONV_QUINCUNX);
 	if (level >= 6)
 		rsxTextureWrapMode(ctx, tex_unit, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE,
 		                   GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
