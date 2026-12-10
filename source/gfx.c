@@ -47,12 +47,14 @@ static GfxMat cur_mat;
 static int cur_mat_valid = 0;
 static int tex_dirty = 0;
 
+static int flip_timeouts, flip_limit = 15000, opt_nowait;
 static void wait_flip(void) {
 	int n = 0;
 	while (gcmGetFlipStatus() != 0) {
 		usleep(200);
-		if (++n > 15000) { /* ~3 s: la GPU no termina el flip */
+		if (++n > flip_limit) { /* 15000 = ~3 s: la GPU no termina el flip */
 			dbg("gfx: TIMEOUT esperando el flip");
+			flip_timeouts++;
 			break;
 		}
 	}
@@ -239,8 +241,7 @@ GfxMesh *gfx_mesh_create(const Vtx *v, int nv, const u16 *idx, int ni) {
 }
 
 /* ------------------------------------------------------------ por frame */
-void gfx_begin_frame(float r, float g, float b) {
-	if (dbg_frames < 3) dbg("gfx: begin_frame %d", dbg_frames);
+static void frame_clear(float r, float g, float b) {
 	set_surface(cur_fb);
 	DBGF("gfx:  surface ok (fb %d)", cur_fb);
 
@@ -264,7 +265,11 @@ void gfx_begin_frame(float r, float g, float b) {
 	rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);
 	rsxSetColorMaskMrt(ctx, 0);
 	rsxClearSurface(ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A | GCM_CLEAR_S | GCM_CLEAR_Z);
-	DBGF("gfx:  clear ok");
+	DBGF("gfx:  clear ok");}
+
+void gfx_begin_frame(float r, float g, float b) {
+	if (dbg_frames < 3) dbg("gfx: begin_frame %d", dbg_frames);
+	frame_clear(r, g, b);
 
 	rsxSetDepthFunc(ctx, GCM_LEQUAL);
 	rsxSetDepthTestEnable(ctx, GCM_TRUE);
@@ -288,7 +293,7 @@ void gfx_end_frame(void) {
 	else gcmResetFlipStatus();
 	if (gcmSetFlip(ctx, cur_fb) == 0) {
 		rsxFlushBuffer(ctx);
-		gcmSetWaitFlip(ctx);
+		if (!opt_nowait) gcmSetWaitFlip(ctx);
 		first_fb = 0;
 	}
 	cur_fb ^= 1;
@@ -409,4 +414,67 @@ void gfx_draw_verts(u32 vb_handle, int first, int count) {
 	DBGF("gfx:  bind ok");
 	rsxDrawVertexArray(ctx, GCM_TYPE_TRIANGLES, (u32)first, (u32)count);
 	DBGF("gfx:  draw ok");
+}
+
+/* ---- autodiagnostico: fases acumulativas para localizar que atasca la GPU ---- */
+static int st_run(int stage, int nframes) {
+	int before = flip_timeouts;
+	for (int f = 0; f < nframes; f++) {
+		if (stage == 0) {
+			frame_clear(.2f, .4f, .8f);
+		} else {
+			gfx_begin_frame(.2f, .4f, .8f);
+			if (stage >= 2) {
+				GfxMat m;
+				memset(&m, 0, sizeof m);
+				m.tint[0] = m.tint[1] = m.tint[2] = m.tint[3] = 1;
+				gfx_set_2d();
+				gfx_set_mat(&m);
+				gfx_set_model(NULL);
+				if (stage >= 3) {
+					u32 hd;
+					Vtx *v = (Vtx *)gfx_dyn_alloc(6, &hd);
+					if (v) {
+						float qx[4] = {100, 400, 100, 400}, qy[4] = {100, 100, 300, 300};
+						int o[6] = {0, 2, 1, 1, 2, 3};
+						for (int i = 0; i < 6; i++) {
+							memset(&v[i], 0, sizeof(Vtx));
+							v[i].p[0] = qx[o[i]]; v[i].p[1] = qy[o[i]]; v[i].n[2] = 1;
+						}
+						gfx_draw_verts(hd, 0, 6);
+					}
+				}
+			}
+		}
+		gfx_end_frame();
+	}
+	return flip_timeouts - before;
+}
+
+void gfx_selftest(void) {
+	flip_limit = 5000; /* ~1 s por espera durante el autodiagnostico */
+	int t = st_run(0, 4);
+	dbg("selftest: etapa 0 (solo borrar pantalla): %d timeouts de 3 posibles", t);
+	if (t) {
+		opt_nowait = 1;
+		t = st_run(0, 4);
+		dbg("selftest: etapa 0b (sin gcmSetWaitFlip): %d de 3", t);
+		opt_nowait = 0;
+		first_fb = 0; /* como en el ejemplo oficial: esperar el flip tambien en el primer fotograma */
+		t = st_run(0, 4);
+		dbg("selftest: etapa 0c (flujo del ejemplo oficial): %d de 3", t);
+	} else {
+		t = st_run(1, 4);
+		dbg("selftest: etapa 1 (+ estados y shaders): %d de 3", t);
+		if (!t) {
+			t = st_run(2, 4);
+			dbg("selftest: etapa 2 (+ textura y parametros): %d de 3", t);
+			if (!t) {
+				t = st_run(3, 4);
+				dbg("selftest: etapa 3 (+ dibujar un rectangulo): %d de 3", t);
+			}
+		}
+	}
+	flip_limit = 15000;
+	dbg("selftest: fin");
 }

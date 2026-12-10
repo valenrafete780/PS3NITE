@@ -102,6 +102,8 @@ int main(int argc, char *argv[]) {
 	int gr = gfx_init();
 	dbg("main: gfx_init = %d", gr);
 	if (gr != 0) return 1;
+	gfx_selftest();
+	dbg("main: selftest terminado");
 
 	int pct = 0;
 	while (running && pct < 100) {
