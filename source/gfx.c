@@ -18,7 +18,7 @@
 #define HOST_SIZE (32 * 1024 * 1024)
 #define DYN_SIZE (10 * 1024 * 1024) /* por mitad (doble buffer) */
 
-typedef struct { gcmTexture t; void *mem; } TexImpl;
+typedef struct { gcmTexture t; void *mem; u32 pitch; } TexImpl;
 typedef struct { void *vb; u32 vb_off; void *ib; u32 ib_off; } MeshImpl;
 
 static gcmContextData *ctx;
@@ -164,6 +164,7 @@ int gfx_init(void) {
 	/* textura blanca 1x1 */
 	u8 w[4] = {255, 255, 255, 255};
 	white_tex = gfx_tex_create(1, 1, w);
+	dbg("gfx: textura blanca creada pitch=%u", (unsigned)((TexImpl *)white_tex->impl)->pitch);
 
 	/* primer flip para inicializar el sistema de flips */
 	gcmResetFlipStatus();
@@ -185,8 +186,11 @@ GfxTex *gfx_tex_create(int w, int h, const u8 *argb) {
 	t->w = w;
 	t->h = h;
 	t->impl = ti;
-	ti->mem = rsxMemalign(128, w * h * 4);
-	memcpy(ti->mem, argb, (size_t)w * h * 4);
+	/* las texturas lineales de RSX exigen que cada fila ocupe un multiplo de 64 bytes */
+	ti->pitch = ((u32)w * 4 + 63) & ~63u;
+	ti->mem = rsxMemalign(128, (size_t)ti->pitch * h);
+	memset(ti->mem, 0, (size_t)ti->pitch * h);
+	for (int y = 0; y < h; y++) memcpy((u8 *)ti->mem + (size_t)y * ti->pitch, argb + (size_t)y * w * 4, (size_t)w * 4);
 	u32 off;
 	rsxAddressToOffset(ti->mem, &off);
 	ti->t.format = (GCM_TEXTURE_FORMAT_A8R8G8B8 | GCM_TEXTURE_FORMAT_LIN);
@@ -205,14 +209,14 @@ GfxTex *gfx_tex_create(int w, int h, const u8 *argb) {
 	ti->t.height = h;
 	ti->t.depth = 1;
 	ti->t.location = GCM_LOCATION_RSX;
-	ti->t.pitch = w * 4;
+	ti->t.pitch = ti->pitch;
 	ti->t.offset = off;
 	return t;
 }
 
 void gfx_tex_update(GfxTex *t, const u8 *argb) {
 	TexImpl *ti = (TexImpl *)t->impl;
-	memcpy(ti->mem, argb, (size_t)t->w * t->h * 4);
+	for (int y = 0; y < t->h; y++) memcpy((u8 *)ti->mem + (size_t)y * ti->pitch, argb + (size_t)y * t->w * 4, (size_t)t->w * 4);
 	tex_dirty = 1;
 	cur_mat_valid = 0;
 }
