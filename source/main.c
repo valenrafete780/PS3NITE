@@ -118,7 +118,13 @@ int main(int argc, char *argv[]) {
 		dbg("main: draw_loading ok");
 	}
 
-	dbg("main: carga terminada, entrando al bucle");
+	dbg("main: carga terminada");
+	int gf = game_gpu_selftest();
+	if (gf) {
+		dbg("main: la GPU se atasco en la etapa %d de la prueba con datos reales; salgo", gf - 1);
+		return 0;
+	}
+	dbg("main: entrando al bucle");
 	Input in;
 	u64 last = now_us();
 	unsigned long nf = 0;

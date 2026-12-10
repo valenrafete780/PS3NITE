@@ -132,7 +132,9 @@ typedef struct {
 
 int gfx_init(void);                  /* 0 = ok */
 void gfx_shutdown(void);
-int gfx_selftest(void);            /* diagnostico de la GPU: escribe el resultado en log.txt */
+int gfx_selftest(void);
+int gfx_flip_timeouts(void);
+void gfx_set_flip_limit(int n);   /* iteraciones de 200 us que se espera un flip (15000 = ~3 s) */            /* diagnostico de la GPU: escribe el resultado en log.txt */
 void gfx_begin_frame(float clear_r, float clear_g, float clear_b);
 void gfx_end_frame(void);
 int gfx_width(void);

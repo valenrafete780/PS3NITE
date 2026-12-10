@@ -1798,3 +1798,44 @@ void game_frame(const Input *in, float dt, double now_ms) {
 	gfx_end_frame();
 	if (state == ST_MENU && (in->held & B_SELECT)) quit = 0;
 }
+
+/* ---- segunda prueba de la GPU, ya con los datos reales cargados ---- */
+static const char *gst_names[6] = {
+	"barra de carga (2 rectangulos sin mezcla)",
+	"rectangulo con transparencia (mezcla alfa)",
+	"logo (textura real con mezcla alfa)",
+	"texto (textura de la fuente)",
+	"fondo del menu (24 rectangulos)",
+	"pantalla de menu completa"};
+
+static int gst_run(int stage, int nframes) {
+	int before = gfx_flip_timeouts();
+	for (int f = 0; f < nframes; f++) {
+		gfx_begin_frame(.18f, .84f, 1.0f);
+		gfx_set_2d();
+		switch (stage) {
+		case 0: ui_rect(340, 340, 600, 16, 0, .3f, .5f, 1); ui_rect(340, 340, 600, 16, 1, 1, 1, 1); break;
+		case 1: ui_rect(100, 100, 300, 200, 1, 0, 0, .5f); break;
+		case 2: ui_tex(t_logo, 640 - 270, 60, 540, 143, 1); break;
+		case 3: ui_text(100, 100, 40, "PS3NITE 123", 1, 1, 1, 1); break;
+		case 4: ui_bg(); break;
+		default: draw_screens(); break;
+		}
+		gfx_end_frame();
+	}
+	return gfx_flip_timeouts() - before;
+}
+
+/* 0 = todo bien; si no, (etapa+1) de la primera que atasca la GPU */
+int game_gpu_selftest(void) {
+	int failed = 0;
+	gfx_set_flip_limit(5000);
+	for (int st = 0; st < 6; st++) {
+		int t = gst_run(st, 4);
+		dbg("gpu-test2: etapa %d (%s): %d timeouts de 3", st, gst_names[st], t);
+		if (t) { failed = st + 1; break; }
+	}
+	gfx_set_flip_limit(15000);
+	dbg("gpu-test2: fin (resultado %d)", failed);
+	return failed;
+}

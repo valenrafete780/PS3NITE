@@ -20,4 +20,5 @@ typedef struct {
 int game_load_step(const char *root);
 void game_frame(const Input *in, float dt, double now_ms);
 int game_wants_quit(void);
+int game_gpu_selftest(void);   /* prueba la GPU con los datos reales; 0 = ok */
 #endif

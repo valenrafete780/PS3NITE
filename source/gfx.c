@@ -522,3 +522,6 @@ int gfx_selftest(void) {
 	dbg("selftest: fin (resultado %d)", failed);
 	return failed;
 }
+
+int gfx_flip_timeouts(void) { return flip_timeouts; }
+void gfx_set_flip_limit(int n) { flip_limit = n; }
