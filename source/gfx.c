@@ -38,6 +38,8 @@ static u32 dyn_base_off;
 static int dyn_half = 0;
 static u32 dyn_cur = 0;
 
+static int dbg_frames;
+#define DBGF(...) do { if (dbg_frames < 2) dbg(__VA_ARGS__); } while (0)
 static Mat4 g_vp;
 static int g_2d = 0;
 static GfxTex *white_tex;
@@ -233,10 +235,10 @@ GfxMesh *gfx_mesh_create(const Vtx *v, int nv, const u16 *idx, int ni) {
 }
 
 /* ------------------------------------------------------------ por frame */
-static int dbg_frames;
 void gfx_begin_frame(float r, float g, float b) {
 	if (dbg_frames < 3) dbg("gfx: begin_frame %d", dbg_frames);
 	set_surface(cur_fb);
+	DBGF("gfx:  surface ok (fb %d)", cur_fb);
 
 	f32 scale[4], offset[4];
 	scale[0] = sw * 0.5f;
@@ -250,6 +252,7 @@ void gfx_begin_frame(float r, float g, float b) {
 	rsxSetViewport(ctx, 0, 0, sw, sh, 0.0f, 1.0f, scale, offset);
 	rsxSetScissor(ctx, 0, 0, sw, sh);
 	for (int i = 0; i < 8; i++) rsxSetViewportClip(ctx, i, sw, sh);
+	DBGF("gfx:  viewport ok");
 
 	u32 cc = (255u << 24) | ((u32)(r * 255) << 16) | ((u32)(g * 255) << 8) | (u32)(b * 255);
 	rsxSetClearColor(ctx, cc);
@@ -257,6 +260,7 @@ void gfx_begin_frame(float r, float g, float b) {
 	rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);
 	rsxSetColorMaskMrt(ctx, 0);
 	rsxClearSurface(ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A | GCM_CLEAR_S | GCM_CLEAR_Z);
+	DBGF("gfx:  clear ok");
 
 	rsxSetDepthFunc(ctx, GCM_LEQUAL);
 	rsxSetDepthTestEnable(ctx, GCM_TRUE);
@@ -271,6 +275,7 @@ void gfx_begin_frame(float r, float g, float b) {
 	rsxLoadVertexProgram(ctx, vpo, vp_ucode);
 	rsxLoadFragmentProgramLocation(ctx, fpo, fp_off, GCM_LOCATION_RSX);
 	cur_mat_valid = 0;
+	DBGF("gfx:  programas cargados");
 }
 
 void gfx_end_frame(void) {
@@ -296,6 +301,7 @@ void gfx_set_camera(const Mat4 *view, const Mat4 *proj) {
 }
 
 void gfx_set_2d(void) {
+	DBGF("gfx:  set_2d");
 	Mat4 m;
 	memset(&m, 0, sizeof m);
 	m.m[0] = 2.0f / 1280.0f;
@@ -310,6 +316,7 @@ void gfx_set_2d(void) {
 }
 
 void gfx_set_mat(const GfxMat *m) {
+	DBGF("gfx:  set_mat inicio");
 	GfxTex *tex = m->tex ? m->tex : white_tex;
 	TexImpl *ti = (TexImpl *)tex->impl;
 	if (tex_dirty) {
@@ -346,9 +353,11 @@ void gfx_set_mat(const GfxMat *m) {
 	}
 	cur_mat = *m;
 	cur_mat_valid = 1;
+	DBGF("gfx:  set_mat fin");
 }
 
 void gfx_set_model(const Mat4 *model) {
+	DBGF("gfx:  set_model");
 	Mat4 id = m4id();
 	if (!model) model = &id;
 	Mat4 mvp = m4mul(&g_vp, model);
@@ -360,6 +369,7 @@ void gfx_set_model(const Mat4 *model) {
 }
 
 void *gfx_dyn_alloc(int nv, u32 *handle) {
+	DBGF("gfx:  dyn_alloc %d", nv);
 	u32 bytes = ((u32)nv * sizeof(Vtx) + 127) & ~127u;
 	if (dyn_cur + bytes > DYN_SIZE) {
 		*handle = 0;
@@ -389,7 +399,10 @@ void gfx_draw_indexed(GfxMesh *m, u32 vb_handle, int first_idx, int count) {
 }
 
 void gfx_draw_verts(u32 vb_handle, int first, int count) {
+	DBGF("gfx:  draw_verts %d %d", first, count);
 	if (!vb_handle) return;
 	bind_vb(vb_handle - 1);
+	DBGF("gfx:  bind ok");
 	rsxDrawVertexArray(ctx, GCM_TYPE_TRIANGLES, (u32)first, (u32)count);
+	DBGF("gfx:  draw ok");
 }

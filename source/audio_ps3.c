@@ -24,6 +24,7 @@ static u32 port;
 static audioPortConfig cfg;
 static sys_ppu_thread_t tid;
 static int cur_song = -2;
+static volatile int audio_on = 0;
 static int16_t *song_pcm[2];
 static int song_frames[2];
 
@@ -141,18 +142,25 @@ static void audio_thread(void *arg) {
 	r = audioPortStart(port);
 	dbg("audio: audioPortStart = %d", r);
 	running = 1;
+	audio_on = 1;
 	mixer();
 	sysThreadExit(0);
 }
 
 void audio_init(const char *r) {
 	snprintf(root, sizeof root, "%s", r);
+#ifdef PS3NITE_AUDIO
 	static char name[] = "ps3nite_audio";
 	int e = sysThreadCreate(&tid, audio_thread, NULL, 1500, 0x20000, THREAD_JOINABLE, name);
 	dbg("audio: sysThreadCreate = %d", e);
+#else
+	(void)audio_thread; (void)tid;
+	dbg("audio: DESACTIVADO (se activa compilando con -DPS3NITE_AUDIO)");
+#endif
 }
 
 void audio_sfx(int id, float vol) {
+	if (!audio_on) return;
 	Voice *v = &sfx_v[id];
 	if (!v->pcm) return;
 	v->pos = 0;
@@ -170,6 +178,7 @@ float audio_sfx_time(int id) {
 }
 
 void audio_music(int song) {
+	if (!audio_on) return;
 	if (song == cur_song) return;
 	cur_song = song;
 	music_v.active = 0;
