@@ -22,6 +22,11 @@ jobs:
             libcg nvidia-cg-toolkit
           pip3 install pillow numpy
 
+      - name: Preparar carpeta del toolchain (permisos para restaurar la cache)
+        run: |
+          sudo mkdir -p $PS3DEV
+          sudo chown -R $USER $PS3DEV
+
       - name: Restaurar cache del toolchain
         id: tc
         uses: actions/cache/restore@v4
