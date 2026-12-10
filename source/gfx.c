@@ -417,6 +417,48 @@ void gfx_draw_verts(u32 vb_handle, int first, int count) {
 }
 
 /* ---- autodiagnostico: fases acumulativas para localizar que atasca la GPU ---- */
+static const char *st_names[10] = {
+	"solo borrar pantalla",
+	"+ estados y carga de shaders",
+	"+ set_2d (sin depth test)",
+	"+ parametros del vertex shader (uniforms)",
+	"+ estados de mezcla / alfa / profundidad",
+	"+ rsxLoadTexture",
+	"+ rsxTextureControl",
+	"+ rsxTextureFilter",
+	"+ rsxTextureWrapMode",
+	"+ camino completo (set_mat + set_model) y dibujar un rectangulo"};
+
+static void st_mat(int level) {
+	gfx_set_2d();
+	if (level >= 1) {
+		float t[4] = {1, 1, 1, 1}, e[4] = {0, 0, 0, 0}, c[4] = {0, 0, 0, 0};
+		rsxSetVertexProgramParameter(ctx, vpo, c_tint, t);
+		rsxSetVertexProgramParameter(ctx, vpo, c_emis, e);
+		rsxSetVertexProgramParameter(ctx, vpo, c_cfg, c);
+		Mat4 id = m4id();
+		Mat4 mvp = m4mul(&g_vp, &id);
+		for (int i = 0; i < 4; i++) rsxSetVertexProgramParameter(ctx, vpo, c_mv[i], &mvp.m[i * 4]);
+		for (int i = 0; i < 3; i++) {
+			float r[4] = {id.m[i * 4], id.m[i * 4 + 1], id.m[i * 4 + 2], 0};
+			rsxSetVertexProgramParameter(ctx, vpo, c_nm[i], r);
+		}
+	}
+	if (level >= 2) {
+		rsxSetBlendEnable(ctx, GCM_FALSE);
+		rsxSetDepthWriteEnable(ctx, GCM_FALSE);
+		rsxSetAlphaTestEnable(ctx, GCM_FALSE);
+	}
+	TexImpl *ti = (TexImpl *)white_tex->impl;
+	if (level >= 3) rsxLoadTexture(ctx, tex_unit, &ti->t);
+	if (level >= 4) rsxTextureControl(ctx, tex_unit, GCM_TRUE, 0 << 8, 12 << 8, GCM_TEXTURE_MAX_ANISO_1);
+	if (level >= 5)
+		rsxTextureFilter(ctx, tex_unit, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_MAG);
+	if (level >= 6)
+		rsxTextureWrapMode(ctx, tex_unit, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE,
+		                   GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
+}
+
 static int st_run(int stage, int nframes) {
 	int before = flip_timeouts;
 	for (int f = 0; f < nframes; f++) {
@@ -424,25 +466,25 @@ static int st_run(int stage, int nframes) {
 			frame_clear(.2f, .4f, .8f);
 		} else {
 			gfx_begin_frame(.2f, .4f, .8f);
-			if (stage >= 2) {
+			if (stage >= 2 && stage <= 8) {
+				st_mat(stage - 2);
+			} else if (stage == 9) {
 				GfxMat m;
 				memset(&m, 0, sizeof m);
 				m.tint[0] = m.tint[1] = m.tint[2] = m.tint[3] = 1;
 				gfx_set_2d();
 				gfx_set_mat(&m);
 				gfx_set_model(NULL);
-				if (stage >= 3) {
-					u32 hd;
-					Vtx *v = (Vtx *)gfx_dyn_alloc(6, &hd);
-					if (v) {
-						float qx[4] = {100, 400, 100, 400}, qy[4] = {100, 100, 300, 300};
-						int o[6] = {0, 2, 1, 1, 2, 3};
-						for (int i = 0; i < 6; i++) {
-							memset(&v[i], 0, sizeof(Vtx));
-							v[i].p[0] = qx[o[i]]; v[i].p[1] = qy[o[i]]; v[i].n[2] = 1;
-						}
-						gfx_draw_verts(hd, 0, 6);
+				u32 hd;
+				Vtx *v = (Vtx *)gfx_dyn_alloc(6, &hd);
+				if (v) {
+					float qx[4] = {100, 400, 100, 400}, qy[4] = {100, 100, 300, 300};
+					int o[6] = {0, 2, 1, 1, 2, 3};
+					for (int i = 0; i < 6; i++) {
+						memset(&v[i], 0, sizeof(Vtx));
+						v[i].p[0] = qx[o[i]]; v[i].p[1] = qy[o[i]]; v[i].n[2] = 1;
 					}
+					gfx_draw_verts(hd, 0, 6);
 				}
 			}
 		}
@@ -451,30 +493,28 @@ static int st_run(int stage, int nframes) {
 	return flip_timeouts - before;
 }
 
-void gfx_selftest(void) {
+/* devuelve 0 si todo va bien, o (etapa+1) de la primera etapa que atasca la GPU */
+int gfx_selftest(void) {
+	int failed = 0;
 	flip_limit = 5000; /* ~1 s por espera durante el autodiagnostico */
-	int t = st_run(0, 4);
-	dbg("selftest: etapa 0 (solo borrar pantalla): %d timeouts de 3 posibles", t);
-	if (t) {
-		opt_nowait = 1;
-		t = st_run(0, 4);
-		dbg("selftest: etapa 0b (sin gcmSetWaitFlip): %d de 3", t);
-		opt_nowait = 0;
-		first_fb = 0; /* como en el ejemplo oficial: esperar el flip tambien en el primer fotograma */
-		t = st_run(0, 4);
-		dbg("selftest: etapa 0c (flujo del ejemplo oficial): %d de 3", t);
-	} else {
-		t = st_run(1, 4);
-		dbg("selftest: etapa 1 (+ estados y shaders): %d de 3", t);
-		if (!t) {
-			t = st_run(2, 4);
-			dbg("selftest: etapa 2 (+ textura y parametros): %d de 3", t);
-			if (!t) {
-				t = st_run(3, 4);
-				dbg("selftest: etapa 3 (+ dibujar un rectangulo): %d de 3", t);
+	for (int st = 0; st < 10; st++) {
+		int t = st_run(st, 4);
+		dbg("selftest: etapa %d (%s): %d timeouts de 3", st, st_names[st], t);
+		if (t) {
+			failed = st + 1;
+			if (st == 0) {
+				opt_nowait = 1;
+				t = st_run(0, 4);
+				dbg("selftest: etapa 0b (sin gcmSetWaitFlip): %d de 3", t);
+				opt_nowait = 0;
+				first_fb = 0;
+				t = st_run(0, 4);
+				dbg("selftest: etapa 0c (flujo del ejemplo oficial): %d de 3", t);
 			}
+			break;
 		}
 	}
 	flip_limit = 15000;
-	dbg("selftest: fin");
+	dbg("selftest: fin (resultado %d)", failed);
+	return failed;
 }

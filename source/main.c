@@ -102,8 +102,12 @@ int main(int argc, char *argv[]) {
 	int gr = gfx_init();
 	dbg("main: gfx_init = %d", gr);
 	if (gr != 0) return 1;
-	gfx_selftest();
-	dbg("main: selftest terminado");
+	int stf = gfx_selftest();
+	dbg("main: selftest terminado (%d)", stf);
+	if (stf) {
+		dbg("main: la GPU se atasco en la etapa %d; salgo para no colgar la consola", stf - 1);
+		return 0;
+	}
 
 	int pct = 0;
 	while (running && pct < 100) {
