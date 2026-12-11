@@ -29,6 +29,16 @@ static u64 now_us(void) {
 	return (u64)tv.tv_sec * 1000000ULL + (u64)tv.tv_usec;
 }
 
+/* Con la GPU atascada NO se sale del programa (dejaba la consola bloqueada).
+ * Se queda vivo atendiendo al sistema; apaga la consola con el boton de encendido (pulsacion normal). */
+static void halt_alive(void) {
+	dbg("main: modo espera (GPU atascada). Apaga la consola con su boton.");
+	while (running) {
+		sysUtilCheckCallback();
+		usleep(100000);
+	}
+}
+
 static float axis(u8 v) { return (v - 128) / 128.0f; }
 
 static void read_pad(Input *in) {
@@ -105,7 +115,8 @@ int main(int argc, char *argv[]) {
 	int stf = gfx_selftest();
 	dbg("main: selftest terminado (%d)", stf);
 	if (stf) {
-		dbg("main: la GPU se atasco en la etapa %d; salgo para no colgar la consola", stf - 1);
+		dbg("main: la GPU se atasco en la etapa %d", stf - 1);
+		halt_alive();
 		return 0;
 	}
 
@@ -121,7 +132,8 @@ int main(int argc, char *argv[]) {
 	dbg("main: carga terminada");
 	int gf = game_gpu_selftest();
 	if (gf) {
-		dbg("main: la GPU se atasco en la etapa %d de la prueba con datos reales; salgo", gf - 1);
+		dbg("main: la GPU se atasco en la etapa %d de la prueba con datos reales", gf - 1);
+		halt_alive();
 		return 0;
 	}
 	dbg("main: entrando al bucle");

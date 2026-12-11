@@ -51,13 +51,13 @@ static GfxMat cur_mat;
 static int cur_mat_valid = 0;
 static int tex_dirty = 0;
 
-static int flip_timeouts, flip_limit = 15000, opt_nowait;
+static int flip_timeouts, flip_limit = 15000, opt_nowait, flip_pending;
 static void wait_flip(void) {
 	int n = 0;
 	while (gcmGetFlipStatus() != 0) {
 		usleep(200);
 		if (++n > flip_limit) { /* 15000 = ~3 s: la GPU no termina el flip */
-			dbg("gfx: TIMEOUT esperando el flip");
+			dbg("gfx: TIMEOUT esperando el flip (estado=%d, fb=%d, pendiente=%d)", (int)gcmGetFlipStatus(), cur_fb, flip_pending);
 			flip_timeouts++;
 			break;
 		}
@@ -293,12 +293,23 @@ void gfx_begin_frame(float r, float g, float b) {
 
 void gfx_end_frame(void) {
 	if (dbg_frames < 3) dbg("gfx: end_frame %d (antes del flip)", dbg_frames);
-	if (!first_fb) wait_flip();
+	if (flip_pending) wait_flip();
 	else gcmResetFlipStatus();
-	if (gcmSetFlip(ctx, cur_fb) == 0) {
+	int r = -1;
+	for (int i = 0; i < 50; i++) { /* si la cola de flips esta llena, reintentar */
+		r = gcmSetFlip(ctx, cur_fb);
+		if (r == 0) break;
+		if (i == 0) dbg("gfx: gcmSetFlip devolvio %d (fb %d); reintentando", r, cur_fb);
+		usleep(2000);
+	}
+	if (r == 0) {
 		rsxFlushBuffer(ctx);
 		if (!opt_nowait) gcmSetWaitFlip(ctx);
 		first_fb = 0;
+		flip_pending = 1;
+	} else {
+		dbg("gfx: gcmSetFlip FALLO definitivamente (%d)", r);
+		flip_pending = 0;
 	}
 	cur_fb ^= 1;
 	dyn_half ^= 1;
@@ -511,7 +522,7 @@ int gfx_selftest(void) {
 				t = st_run(0, 4);
 				dbg("selftest: etapa 0b (sin gcmSetWaitFlip): %d de 3", t);
 				opt_nowait = 0;
-				first_fb = 0;
+				flip_pending = 1;
 				t = st_run(0, 4);
 				dbg("selftest: etapa 0c (flujo del ejemplo oficial): %d de 3", t);
 			}
