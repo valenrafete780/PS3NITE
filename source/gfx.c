@@ -52,12 +52,15 @@ static int cur_mat_valid = 0;
 static int tex_dirty = 0;
 
 static int flip_timeouts, flip_limit = 15000, opt_nowait, flip_pending;
+static int total_flips;
+static unsigned cmd_used(void);
+static unsigned cmd_size(void);
 static void wait_flip(void) {
 	int n = 0;
 	while (gcmGetFlipStatus() != 0) {
 		usleep(200);
 		if (++n > flip_limit) { /* 15000 = ~3 s: la GPU no termina el flip */
-			dbg("gfx: TIMEOUT esperando el flip (estado=%d, fb=%d, pendiente=%d)", (int)gcmGetFlipStatus(), cur_fb, flip_pending);
+			dbg("gfx: TIMEOUT esperando el flip nº%d (estado=%d, fb=%d, pendiente=%d, buffer de comandos %u/%u bytes)", total_flips, (int)gcmGetFlipStatus(), cur_fb, flip_pending, cmd_used(), cmd_size());
 			flip_timeouts++;
 			break;
 		}
@@ -291,7 +294,12 @@ void gfx_begin_frame(float r, float g, float b) {
 	DBGF("gfx:  programas cargados");
 }
 
+static unsigned cmd_used(void) { return (unsigned)((unsigned long)ctx->current - (unsigned long)ctx->begin); }
+static unsigned cmd_size(void) { return (unsigned)((unsigned long)ctx->end - (unsigned long)ctx->begin); }
+
 void gfx_end_frame(void) {
+	total_flips++;
+	if (total_flips <= 90) dbg("cmd: fotograma %d, buffer de comandos usado %u de %u bytes", total_flips, cmd_used(), cmd_size());
 	if (dbg_frames < 3) dbg("gfx: end_frame %d (antes del flip)", dbg_frames);
 	if (flip_pending) wait_flip();
 	else gcmResetFlipStatus();
