@@ -53,6 +53,17 @@ static int tex_dirty = 0;
 
 static int flip_timeouts, flip_limit = 15000, opt_nowait, flip_pending;
 static int total_flips;
+
+/* Registra si el buffer de comandos dio la vuelta justo DENTRO de la llamada rsx que acaba de ejecutarse. */
+static const u32 *wc_prev;
+static int wc_count;
+static void wrap_check(const char *label) {
+	if (wc_prev && ctx->current < wc_prev) {
+		wc_count++;
+		dbg("cmd: WRAP n.%d ocurrio DENTRO de la llamada '%s' (fotograma %d)", wc_count, label, total_flips + 1);
+	}
+	wc_prev = ctx->current;
+}
 static unsigned cmd_used(void);
 static unsigned cmd_size(void);
 static void cmd_guard(const char *func);
@@ -92,7 +103,7 @@ static void set_surface(int fb) {
 	sf.height = sh;
 	sf.x = 0;
 	sf.y = 0;
-	rsxSetSurface(ctx, &sf);
+	rsxSetSurface(ctx, &sf); wrap_check("rsxSetSurface");
 }
 
 int gfx_width(void) { return (int)sw; }
@@ -262,17 +273,17 @@ static void frame_clear(float r, float g, float b) {
 	offset[1] = sh * 0.5f;
 	offset[2] = 0.5f;
 	offset[3] = 0.0f;
-	rsxSetViewport(ctx, 0, 0, sw, sh, 0.0f, 1.0f, scale, offset);
-	rsxSetScissor(ctx, 0, 0, sw, sh);
-	for (int i = 0; i < 8; i++) rsxSetViewportClip(ctx, i, sw, sh);
+	rsxSetViewport(ctx, 0, 0, sw, sh, 0.0f, 1.0f, scale, offset); wrap_check("rsxSetViewport");
+	rsxSetScissor(ctx, 0, 0, sw, sh); wrap_check("rsxSetScissor");
+	for (int i = 0; i < 8; i++) { rsxSetViewportClip(ctx, i, sw, sh); wrap_check("rsxSetViewportClip"); }
 	DBGF("gfx:  viewport ok");
 
 	u32 cc = (255u << 24) | ((u32)(r * 255) << 16) | ((u32)(g * 255) << 8) | (u32)(b * 255);
-	rsxSetClearColor(ctx, cc);
-	rsxSetClearDepthStencil(ctx, 0xffffff00);
-	rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);
-	rsxSetColorMaskMrt(ctx, 0);
-	rsxClearSurface(ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A | GCM_CLEAR_S | GCM_CLEAR_Z);
+	rsxSetClearColor(ctx, cc); wrap_check("rsxSetClearColor");
+	rsxSetClearDepthStencil(ctx, 0xffffff00); wrap_check("rsxSetClearDepthStencil");
+	rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A); wrap_check("rsxSetColorMask");
+	rsxSetColorMaskMrt(ctx, 0); wrap_check("rsxSetColorMaskMrt");
+	rsxClearSurface(ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A | GCM_CLEAR_S | GCM_CLEAR_Z); wrap_check("rsxClearSurface");
 	DBGF("gfx:  clear ok");}
 
 void gfx_begin_frame(float r, float g, float b) {
@@ -280,18 +291,18 @@ void gfx_begin_frame(float r, float g, float b) {
 	if (dbg_frames < 3) dbg("gfx: begin_frame %d", dbg_frames);
 	frame_clear(r, g, b);
 
-	rsxSetDepthFunc(ctx, GCM_LEQUAL);
-	rsxSetDepthTestEnable(ctx, GCM_TRUE);
-	rsxSetDepthWriteEnable(ctx, GCM_TRUE);
-	rsxSetShadeModel(ctx, GCM_SHADE_MODEL_SMOOTH);
-	rsxSetFrontFace(ctx, GCM_FRONTFACE_CCW);
-	rsxSetCullFaceEnable(ctx, GCM_FALSE);
-	rsxSetBlendEnable(ctx, GCM_FALSE);
-	rsxSetBlendEquation(ctx, GCM_FUNC_ADD, GCM_FUNC_ADD);
-	rsxSetAlphaTestEnable(ctx, GCM_FALSE);
+	rsxSetDepthFunc(ctx, GCM_LEQUAL); wrap_check("rsxSetDepthFunc");
+	rsxSetDepthTestEnable(ctx, GCM_TRUE); wrap_check("rsxSetDepthTestEnable");
+	rsxSetDepthWriteEnable(ctx, GCM_TRUE); wrap_check("rsxSetDepthWriteEnable");
+	rsxSetShadeModel(ctx, GCM_SHADE_MODEL_SMOOTH); wrap_check("rsxSetShadeModel");
+	rsxSetFrontFace(ctx, GCM_FRONTFACE_CCW); wrap_check("rsxSetFrontFace");
+	rsxSetCullFaceEnable(ctx, GCM_FALSE); wrap_check("rsxSetCullFaceEnable");
+	rsxSetBlendEnable(ctx, GCM_FALSE); wrap_check("rsxSetBlendEnable");
+	rsxSetBlendEquation(ctx, GCM_FUNC_ADD, GCM_FUNC_ADD); wrap_check("rsxSetBlendEquation");
+	rsxSetAlphaTestEnable(ctx, GCM_FALSE); wrap_check("rsxSetAlphaTestEnable");
 
-	rsxLoadVertexProgram(ctx, vpo, vp_ucode);
-	rsxLoadFragmentProgramLocation(ctx, fpo, fp_off, GCM_LOCATION_RSX);
+	rsxLoadVertexProgram(ctx, vpo, vp_ucode); wrap_check("rsxLoadVertexProgram");
+	rsxLoadFragmentProgramLocation(ctx, fpo, fp_off, GCM_LOCATION_RSX); wrap_check("rsxLoadFragmentProgramLocation");
 	cur_mat_valid = 0;
 	DBGF("gfx:  programas cargados");
 }
@@ -299,24 +310,16 @@ void gfx_begin_frame(float r, float g, float b) {
 static unsigned cmd_used(void) { return (unsigned)((unsigned long)ctx->current - (unsigned long)ctx->begin); }
 static unsigned cmd_size(void) { return (unsigned)((unsigned long)ctx->end - (unsigned long)ctx->begin); }
 
-/* Buffer de comandos pequeño (~32 KB): da la vuelta (wrap) cada pocos fotogramas. En los logs el tercer wrap
- * dejaba la GPU atascada, asi que se fuerza el wrap entre llamadas (punto seguro) y se registra si ocurre
- * uno inesperado dentro de una funcion. */
+/* Buffer de comandos pequeño (~32 KB): da la vuelta (wrap) cada pocos fotogramas. Solo se DETECTA y registra
+ * donde ocurre cada wrap (forzarlo desde aqui con ctx->callback colgaba el programa). */
 static const u32 *cg_last_cur;
 static const char *cg_last_func = "inicio";
-static int cg_forced, cg_inner;
+static int cg_inner;
 static void cmd_guard(const char *func) {
 	if (!ctx) return;
 	if (cg_last_cur && ctx->current < cg_last_cur) {
 		cg_inner++;
-		if (cg_inner <= 20) dbg("cmd: WRAP inesperado dentro de '%s' (n.%d)", cg_last_func, cg_inner);
-	}
-	unsigned rem = cmd_size() - cmd_used();
-	if (rem < 6144) {
-		cg_forced++;
-		if (cg_forced <= 30) dbg("cmd: wrap forzado n.%d antes de '%s' (quedaban %u bytes)", cg_forced, func, rem);
-		ctx->callback(ctx, rem / 4 + 1);
-		if (cg_forced <= 30) dbg("cmd: tras el wrap: usado %u de %u bytes", cmd_used(), cmd_size());
+		if (cg_inner <= 20) dbg("cmd: WRAP entre llamadas, tras '%s' (n.%d, fotograma %d)", cg_last_func, cg_inner, total_flips + 1);
 	}
 	cg_last_cur = ctx->current;
 	cg_last_func = func;
@@ -332,13 +335,16 @@ void gfx_end_frame(void) {
 	int r = -1;
 	for (int i = 0; i < 50; i++) { /* si la cola de flips esta llena, reintentar */
 		r = gcmSetFlip(ctx, cur_fb);
+		wrap_check("gcmSetFlip");
 		if (r == 0) break;
 		if (i == 0) dbg("gfx: gcmSetFlip devolvio %d (fb %d); reintentando", r, cur_fb);
 		usleep(2000);
 	}
 	if (r == 0) {
 		rsxFlushBuffer(ctx);
+		wrap_check("rsxFlushBuffer");
 		if (!opt_nowait) gcmSetWaitFlip(ctx);
+		wrap_check("gcmSetWaitFlip");
 		first_fb = 0;
 		flip_pending = 1;
 	} else {
@@ -356,7 +362,7 @@ void gfx_set_camera(const Mat4 *view, const Mat4 *proj) {
 	cmd_guard("set_camera");
 	g_vp = m4mul(proj, view);
 	g_2d = 0;
-	rsxSetDepthTestEnable(ctx, GCM_TRUE);
+	rsxSetDepthTestEnable(ctx, GCM_TRUE); wrap_check("rsxSetDepthTestEnable");
 }
 
 void gfx_set_2d(void) {
@@ -372,7 +378,7 @@ void gfx_set_2d(void) {
 	m.m[15] = 1.0f;
 	g_vp = m;
 	g_2d = 1;
-	rsxSetDepthTestEnable(ctx, GCM_FALSE);
+	rsxSetDepthTestEnable(ctx, GCM_FALSE); wrap_check("rsxSetDepthTestEnable");
 }
 
 void gfx_set_mat(const GfxMat *m) {
@@ -381,36 +387,37 @@ void gfx_set_mat(const GfxMat *m) {
 	GfxTex *tex = m->tex ? m->tex : white_tex;
 	TexImpl *ti = (TexImpl *)tex->impl;
 	if (tex_dirty) {
-		rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE);
+		rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE); wrap_check("rsxInvalidateTextureCache");
 		tex_dirty = 0;
 	}
-	rsxLoadTexture(ctx, tex_unit, &ti->t);
-	rsxTextureControl(ctx, tex_unit, GCM_TRUE, 0 << 8, 12 << 8, GCM_TEXTURE_MAX_ANISO_1);
-	rsxTextureFilter(ctx, tex_unit, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, TEX_CONV_QUINCUNX);
+	rsxLoadTexture(ctx, tex_unit, &ti->t); wrap_check("rsxLoadTexture");
+	rsxTextureControl(ctx, tex_unit, GCM_TRUE, 0 << 8, 12 << 8, GCM_TEXTURE_MAX_ANISO_1); wrap_check("rsxTextureControl");
+	rsxTextureFilter(ctx, tex_unit, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, TEX_CONV_QUINCUNX); wrap_check("rsxTextureFilter");
 	rsxTextureWrapMode(ctx, tex_unit, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE,
 	                   GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
+	wrap_check("rsxTextureWrapMode");
 
 	float cfg[4] = {m->lit ? 1.0f : 0.0f, (m->fog && !g_2d) ? 1.0f : 0.0f, m->flat ? 1.0f : 0.0f, 0};
 	float emis[4] = {m->emis[0], m->emis[1], m->emis[2], 0};
-	rsxSetVertexProgramParameter(ctx, vpo, c_tint, (float *)m->tint);
-	rsxSetVertexProgramParameter(ctx, vpo, c_emis, emis);
-	rsxSetVertexProgramParameter(ctx, vpo, c_cfg, cfg);
+	rsxSetVertexProgramParameter(ctx, vpo, c_tint, (float *)m->tint); wrap_check("rsxSetVertexProgramParameter");
+	rsxSetVertexProgramParameter(ctx, vpo, c_emis, emis); wrap_check("rsxSetVertexProgramParameter");
+	rsxSetVertexProgramParameter(ctx, vpo, c_cfg, cfg); wrap_check("rsxSetVertexProgramParameter");
 
 	if (m->blend == BLEND_NONE) {
-		rsxSetBlendEnable(ctx, GCM_FALSE);
+		rsxSetBlendEnable(ctx, GCM_FALSE); wrap_check("rsxSetBlendEnable");
 	} else {
-		rsxSetBlendEnable(ctx, GCM_TRUE);
+		rsxSetBlendEnable(ctx, GCM_TRUE); wrap_check("rsxSetBlendEnable");
 		if (m->blend == BLEND_ALPHA)
-			rsxSetBlendFunc(ctx, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA);
+			rsxSetBlendFunc(ctx, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA); wrap_check("rsxSetBlendFunc");
 		else
-			rsxSetBlendFunc(ctx, GCM_SRC_ALPHA, GCM_ONE, GCM_SRC_ALPHA, GCM_ONE);
+			rsxSetBlendFunc(ctx, GCM_SRC_ALPHA, GCM_ONE, GCM_SRC_ALPHA, GCM_ONE); wrap_check("rsxSetBlendFunc");
 	}
-	rsxSetDepthWriteEnable(ctx, (m->depth_write && !g_2d) ? GCM_TRUE : GCM_FALSE);
+	rsxSetDepthWriteEnable(ctx, (m->depth_write && !g_2d) ? GCM_TRUE : GCM_FALSE); wrap_check("rsxSetDepthWriteEnable");
 	if (m->alpha_test) {
-		rsxSetAlphaTestEnable(ctx, GCM_TRUE);
-		rsxSetAlphaFunc(ctx, GCM_GEQUAL, 128);
+		rsxSetAlphaTestEnable(ctx, GCM_TRUE); wrap_check("rsxSetAlphaTestEnable");
+		rsxSetAlphaFunc(ctx, GCM_GEQUAL, 128); wrap_check("rsxSetAlphaFunc");
 	} else {
-		rsxSetAlphaTestEnable(ctx, GCM_FALSE);
+		rsxSetAlphaTestEnable(ctx, GCM_FALSE); wrap_check("rsxSetAlphaTestEnable");
 	}
 	cur_mat = *m;
 	cur_mat_valid = 1;
@@ -423,10 +430,10 @@ void gfx_set_model(const Mat4 *model) {
 	Mat4 id = m4id();
 	if (!model) model = &id;
 	Mat4 mvp = m4mul(&g_vp, model);
-	for (int i = 0; i < 4; i++) rsxSetVertexProgramParameter(ctx, vpo, c_mv[i], &mvp.m[i * 4]);
+	for (int i = 0; i < 4; i++) { rsxSetVertexProgramParameter(ctx, vpo, c_mv[i], &mvp.m[i * 4]); wrap_check("rsxSetVertexProgramParameter(mv)"); }
 	for (int i = 0; i < 3; i++) {
 		float r[4] = {model->m[i * 4 + 0], model->m[i * 4 + 1], model->m[i * 4 + 2], 0};
-		rsxSetVertexProgramParameter(ctx, vpo, c_nm[i], r);
+		rsxSetVertexProgramParameter(ctx, vpo, c_nm[i], r); wrap_check("rsxSetVertexProgramParameter");
 	}
 }
 
@@ -445,11 +452,12 @@ void *gfx_dyn_alloc(int nv, u32 *handle) {
 
 static void bind_vb(u32 off) {
 	rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_POS, 0, off + 0, sizeof(Vtx), 3, GCM_VERTEX_DATA_TYPE_F32,
-	                         GCM_LOCATION_RSX);
+	                         GCM_LOCATION_RSX); wrap_check("bind POS");
 	rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_NORMAL, 0, off + 12, sizeof(Vtx), 3,
-	                         GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+	                         GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX); wrap_check("bind NORMAL");
 	rsxBindVertexArrayAttrib(ctx, GCM_VERTEX_ATTRIB_TEX0, 0, off + 24, sizeof(Vtx), 2, GCM_VERTEX_DATA_TYPE_F32,
 	                         GCM_LOCATION_RSX);
+	wrap_check("bind TEX0");
 }
 
 void gfx_draw_indexed(GfxMesh *m, u32 vb_handle, int first_idx, int count) {
@@ -459,6 +467,7 @@ void gfx_draw_indexed(GfxMesh *m, u32 vb_handle, int first_idx, int count) {
 	bind_vb(voff);
 	rsxDrawIndexArray(ctx, GCM_TYPE_TRIANGLES, mi->ib_off + (u32)first_idx * 2, (u32)count,
 	                  GCM_INDEX_TYPE_16B, GCM_LOCATION_RSX);
+	wrap_check("rsxDrawIndexArray");
 }
 
 void gfx_draw_verts(u32 vb_handle, int first, int count) {
@@ -467,7 +476,7 @@ void gfx_draw_verts(u32 vb_handle, int first, int count) {
 	if (!vb_handle) return;
 	bind_vb(vb_handle - 1);
 	DBGF("gfx:  bind ok");
-	rsxDrawVertexArray(ctx, GCM_TYPE_TRIANGLES, (u32)first, (u32)count);
+	rsxDrawVertexArray(ctx, GCM_TYPE_TRIANGLES, (u32)first, (u32)count); wrap_check("rsxDrawVertexArray");
 	DBGF("gfx:  draw ok");
 }
 
