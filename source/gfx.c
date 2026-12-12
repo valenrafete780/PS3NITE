@@ -55,6 +55,7 @@ static int flip_timeouts, flip_limit = 15000, opt_nowait, flip_pending;
 static int total_flips;
 static unsigned cmd_used(void);
 static unsigned cmd_size(void);
+static void cmd_guard(const char *func);
 static void wait_flip(void) {
 	int n = 0;
 	while (gcmGetFlipStatus() != 0) {
@@ -275,6 +276,7 @@ static void frame_clear(float r, float g, float b) {
 	DBGF("gfx:  clear ok");}
 
 void gfx_begin_frame(float r, float g, float b) {
+	cmd_guard("begin_frame");
 	if (dbg_frames < 3) dbg("gfx: begin_frame %d", dbg_frames);
 	frame_clear(r, g, b);
 
@@ -297,7 +299,31 @@ void gfx_begin_frame(float r, float g, float b) {
 static unsigned cmd_used(void) { return (unsigned)((unsigned long)ctx->current - (unsigned long)ctx->begin); }
 static unsigned cmd_size(void) { return (unsigned)((unsigned long)ctx->end - (unsigned long)ctx->begin); }
 
+/* Buffer de comandos pequeño (~32 KB): da la vuelta (wrap) cada pocos fotogramas. En los logs el tercer wrap
+ * dejaba la GPU atascada, asi que se fuerza el wrap entre llamadas (punto seguro) y se registra si ocurre
+ * uno inesperado dentro de una funcion. */
+static const u32 *cg_last_cur;
+static const char *cg_last_func = "inicio";
+static int cg_forced, cg_inner;
+static void cmd_guard(const char *func) {
+	if (!ctx) return;
+	if (cg_last_cur && ctx->current < cg_last_cur) {
+		cg_inner++;
+		if (cg_inner <= 20) dbg("cmd: WRAP inesperado dentro de '%s' (n.%d)", cg_last_func, cg_inner);
+	}
+	unsigned rem = cmd_size() - cmd_used();
+	if (rem < 6144) {
+		cg_forced++;
+		if (cg_forced <= 30) dbg("cmd: wrap forzado n.%d antes de '%s' (quedaban %u bytes)", cg_forced, func, rem);
+		ctx->callback(ctx, rem / 4 + 1);
+		if (cg_forced <= 30) dbg("cmd: tras el wrap: usado %u de %u bytes", cmd_used(), cmd_size());
+	}
+	cg_last_cur = ctx->current;
+	cg_last_func = func;
+}
+
 void gfx_end_frame(void) {
+	cmd_guard("end_frame");
 	total_flips++;
 	if (total_flips <= 90) dbg("cmd: fotograma %d, buffer de comandos usado %u de %u bytes", total_flips, cmd_used(), cmd_size());
 	if (dbg_frames < 3) dbg("gfx: end_frame %d (antes del flip)", dbg_frames);
@@ -327,12 +353,14 @@ void gfx_end_frame(void) {
 }
 
 void gfx_set_camera(const Mat4 *view, const Mat4 *proj) {
+	cmd_guard("set_camera");
 	g_vp = m4mul(proj, view);
 	g_2d = 0;
 	rsxSetDepthTestEnable(ctx, GCM_TRUE);
 }
 
 void gfx_set_2d(void) {
+	cmd_guard("set_2d");
 	DBGF("gfx:  set_2d");
 	Mat4 m;
 	memset(&m, 0, sizeof m);
@@ -348,6 +376,7 @@ void gfx_set_2d(void) {
 }
 
 void gfx_set_mat(const GfxMat *m) {
+	cmd_guard("set_mat");
 	DBGF("gfx:  set_mat inicio");
 	GfxTex *tex = m->tex ? m->tex : white_tex;
 	TexImpl *ti = (TexImpl *)tex->impl;
@@ -389,6 +418,7 @@ void gfx_set_mat(const GfxMat *m) {
 }
 
 void gfx_set_model(const Mat4 *model) {
+	cmd_guard("set_model");
 	DBGF("gfx:  set_model");
 	Mat4 id = m4id();
 	if (!model) model = &id;
@@ -423,6 +453,7 @@ static void bind_vb(u32 off) {
 }
 
 void gfx_draw_indexed(GfxMesh *m, u32 vb_handle, int first_idx, int count) {
+	cmd_guard("draw_indexed");
 	MeshImpl *mi = (MeshImpl *)m->impl;
 	u32 voff = vb_handle ? vb_handle - 1 : mi->vb_off;
 	bind_vb(voff);
@@ -431,6 +462,7 @@ void gfx_draw_indexed(GfxMesh *m, u32 vb_handle, int first_idx, int count) {
 }
 
 void gfx_draw_verts(u32 vb_handle, int first, int count) {
+	cmd_guard("draw_verts");
 	DBGF("gfx:  draw_verts %d %d", first, count);
 	if (!vb_handle) return;
 	bind_vb(vb_handle - 1);
