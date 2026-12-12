@@ -307,8 +307,8 @@ void gfx_begin_frame(float r, float g, float b) {
 	DBGF("gfx:  programas cargados");
 }
 
-static unsigned cmd_used(void) { return (unsigned)((unsigned long)ctx->current - (unsigned long)ctx->begin); }
-static unsigned cmd_size(void) { return (unsigned)((unsigned long)ctx->end - (unsigned long)ctx->begin); }
+static unsigned cmd_used(void) { return (unsigned)((uintptr_t)ctx->current - (uintptr_t)ctx->begin); }
+static unsigned cmd_size(void) { return (unsigned)((uintptr_t)ctx->end - (uintptr_t)ctx->begin); }
 
 /* Buffer de comandos pequeño (~32 KB): da la vuelta (wrap) cada pocos fotogramas. Solo se DETECTA y registra
  * donde ocurre cada wrap (forzarlo desde aqui con ctx->callback colgaba el programa). */
@@ -407,10 +407,12 @@ void gfx_set_mat(const GfxMat *m) {
 		rsxSetBlendEnable(ctx, GCM_FALSE); wrap_check("rsxSetBlendEnable");
 	} else {
 		rsxSetBlendEnable(ctx, GCM_TRUE); wrap_check("rsxSetBlendEnable");
-		if (m->blend == BLEND_ALPHA)
-			rsxSetBlendFunc(ctx, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA); wrap_check("rsxSetBlendFunc");
-		else
-			rsxSetBlendFunc(ctx, GCM_SRC_ALPHA, GCM_ONE, GCM_SRC_ALPHA, GCM_ONE); wrap_check("rsxSetBlendFunc");
+		if (m->blend == BLEND_ALPHA) {
+			rsxSetBlendFunc(ctx, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA);
+		} else {
+			rsxSetBlendFunc(ctx, GCM_SRC_ALPHA, GCM_ONE, GCM_SRC_ALPHA, GCM_ONE);
+		}
+		wrap_check("rsxSetBlendFunc");
 	}
 	rsxSetDepthWriteEnable(ctx, (m->depth_write && !g_2d) ? GCM_TRUE : GCM_FALSE); wrap_check("rsxSetDepthWriteEnable");
 	if (m->alpha_test) {
