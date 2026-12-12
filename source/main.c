@@ -103,6 +103,32 @@ static void draw_loading(int pct) {
 	gfx_end_frame();
 }
 
+/* Dibuja la pantalla de carga durante `ms` milisegundos, atendiendo al sistema, para ver si la GPU aguanta.
+ * Devuelve 1 si el flip deja de completarse. */
+static int soak(int ms, const char *label) {
+	u64 t0 = now_us(), tlog = t0;
+	unsigned f = 0;
+	int to0 = gfx_flip_timeouts();
+	gfx_set_flip_limit(5000);
+	while (running && (now_us() - t0) < (u64)ms * 1000ULL) {
+		sysUtilCheckCallback();
+		draw_loading((int)((f * 2) % 101));
+		f++;
+		if (gfx_flip_timeouts() != to0) {
+			dbg("soak %s: GPU ATASCADA tras %u fotogramas (%lu ms)", label, f, (unsigned long)((now_us() - t0) / 1000));
+			gfx_set_flip_limit(15000);
+			return 1;
+		}
+		if (now_us() - tlog > 1000000ULL) {
+			dbg("soak %s: %u fotogramas, %lu ms, sigue bien", label, f, (unsigned long)((now_us() - t0) / 1000));
+			tlog = now_us();
+		}
+	}
+	gfx_set_flip_limit(15000);
+	dbg("soak %s: OK, %u fotogramas", label, f);
+	return 0;
+}
+
 int main(int argc, char *argv[]) {
 	(void)argc; (void)argv;
 	dbg("main: inicio");
@@ -120,6 +146,10 @@ int main(int argc, char *argv[]) {
 		return 0;
 	}
 
+	if (soak(8000, "previo a la carga")) {
+		halt_alive();
+		return 0;
+	}
 	int pct = 0;
 	while (running && pct < 100) {
 		sysUtilCheckCallback();
@@ -130,6 +160,10 @@ int main(int argc, char *argv[]) {
 	}
 
 	dbg("main: carga terminada");
+	if (soak(4000, "posterior a la carga")) {
+		halt_alive();
+		return 0;
+	}
 	int gf = game_gpu_selftest();
 	if (gf) {
 		dbg("main: la GPU se atasco en la etapa %d de la prueba con datos reales", gf - 1);
